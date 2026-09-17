@@ -79,6 +79,9 @@ require('mini.hues').setup({ background = '#002734', foreground = '#c0c8cc' }) -
 require('mini.hues').setup({ background = '#19213a', foreground = '#c4c6cd' }) -- blue
 require('mini.hues').setup({ background = '#2b1a33', foreground = '#c9c5cb' }) -- purple
 
+-- Transparent window, floating window, and popup menu backgrounds
+require('mini.hues').setup({ background = '#002734', foreground = '#c0c8cc', transparent = true })
+
 -- Different number of non-base hues
 require('mini.hues').setup({ background = '#002734', foreground = '#c0c8cc', n_hues = 6 })
 require('mini.hues').setup({ background = '#002734', foreground = '#c0c8cc', n_hues = 4 })
@@ -105,6 +108,7 @@ require('mini.hues').setup({ background = '#002734', foreground = '#c0c8cc', acc
     - Number of hues used for non-base colors (from 0 to 8).
     - Saturation level ('low', 'lowmedium', 'medium', 'mediumhigh', 'high').
     - Accent color used for some selected UI elements.
+    - Transparent backgrounds for windows, floating windows, and popup menus.
     - Plugin integration (can be selectively enabled for faster startup).
 
 - Random generator for base colors. Powers `randomhue` color scheme.
@@ -261,6 +265,9 @@ Stable branch:
   background = nil,
   foreground = nil,
 
+  -- Use transparent backgrounds for windows, floating windows, and popup menus
+  transparent = false,
+
   -- Number of hues used for non-base colors
   n_hues = 8,
 
@@ -278,6 +285,14 @@ Stable branch:
   -- Whether to auto adjust highlight groups based on certain events
   autoadjust = true,
 }
+```
+
+## Tests
+
+Run the transparency regression tests from the repository root:
+
+```sh
+nvim --headless -u NONE -l tests/test_transparent.lua
 ```
 
 ## Similar plugins

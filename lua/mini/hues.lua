@@ -12,6 +12,7 @@
 ---     - Number of hues used for non-base colors (from 0 to 8).
 ---     - Saturation level ("low", "lowmedium", "medium", "mediumhigh", "high").
 ---     - Accent color used for some selected UI elements.
+---     - Transparent backgrounds for windows, floating windows, and popup menus.
 ---     - Plugin integration (can be selectively enabled for faster startup).
 ---
 --- - Random generator for base colors. See |MiniHues.gen_random_base_colors()|.
@@ -170,6 +171,16 @@ end
 ---@text See |MiniHues.make_palette()| for more information about how certain settings
 --- affect output color scheme.
 ---
+--- # Transparent backgrounds ~
+---
+--- `config.transparent` removes backgrounds from windows, floating windows,
+--- popup menus, statuslines, tablines, and related plugin UI groups when `true`.
+--- Selection, search, diff, and other semantic highlights keep their backgrounds.
+--- Defaults to `false`, preserving the regular color scheme.
+---
+--- `background` is still required to generate the palette. Transparency only
+--- affects highlight groups; palette and terminal colors are unchanged.
+---
 --- # Plugin integrations ~
 ---
 --- `config.plugins` defines for which supported plugins highlight groups will
@@ -244,6 +255,9 @@ MiniHues.config = {
   -- REQUIRED base colors as '#rrggbb' hex strings
   background = nil,
   foreground = nil,
+
+  -- Use transparent backgrounds for windows, floating windows, and popup menus
+  transparent = false,
 
   -- Number of hues used for non-base colors
   n_hues = 8,
@@ -440,6 +454,8 @@ end
 ---@param opts table|nil Options. Possible fields:
 ---   - <autoadjust> - whether to auto adjust some highlight groups when needed.
 ---     Default: value of `autoadjust` in |MiniHues.config|.
+---   - <transparent> - whether to use transparent UI backgrounds.
+---     Default: value of `transparent` in |MiniHues.config|.
 ---
 ---@usage >lua
 ---   local palette = require('mini.hues').make_palette({
@@ -455,7 +471,11 @@ MiniHues.apply_palette = function(palette, plugins, opts)
   if type(palette) ~= 'table' then H.error('`palette` should be table with palette colors.') end
   plugins = plugins or MiniHues.config.plugins
   if type(plugins) ~= 'table' then H.error('`plugins` should be table with plugin integrations data.') end
-  opts = vim.tbl_extend('force', { autoadjust = MiniHues.config.autoadjust }, opts or {})
+  opts = vim.tbl_extend('force', {
+    autoadjust = MiniHues.config.autoadjust,
+    transparent = MiniHues.config.transparent,
+  }, opts or {})
+  H.check_type('transparent', opts.transparent, 'boolean')
 
   H.palette = vim.deepcopy(palette)
 
@@ -469,7 +489,10 @@ MiniHues.apply_palette = function(palette, plugins, opts)
   vim.g.colors_name = nil
 
   local p, autoadjust = palette, opts.autoadjust
-  local hi = function(name, data) vim.api.nvim_set_hl(0, name, data) end
+  local hi = function(name, data)
+    if opts.transparent and H.transparent_groups[name] then data.bg = 'NONE' end
+    vim.api.nvim_set_hl(0, name, data)
+  end
   local has_integration = function(name)
     local entry = plugins[name]
     if entry == nil then return plugins.default end
@@ -477,7 +500,7 @@ MiniHues.apply_palette = function(palette, plugins, opts)
   end
 
   -- Special autoadjustable highlight groups
-  if autoadjust then H.setup_autoadjust(p) end
+  H.setup_autoadjust(p, autoadjust, hi)
 
   -- NOTE: recommendations for adding new highlight groups:
   -- - Put all related groups (like for new plugin) in single paragraph.
@@ -1626,6 +1649,43 @@ end
 -- Module default config
 H.default_config = vim.deepcopy(MiniHues.config)
 
+-- Only remove UI surface backgrounds, not selection or semantic highlights.
+-- Linked groups inherit transparency without changing their links.
+H.transparent_groups = {
+  Normal = true,
+  NormalFloat = true,
+  FloatBorder = true,
+  FloatTitle = true,
+  MsgSeparator = true,
+  Pmenu = true,
+  StatusLine = true,
+  StatusLineNC = true,
+  TabLine = true,
+  TabLineSel = true,
+
+  DiagnosticFloatingError = true,
+  DiagnosticFloatingHint = true,
+  DiagnosticFloatingInfo = true,
+  DiagnosticFloatingOk = true,
+  DiagnosticFloatingWarn = true,
+
+  MiniFilesTitleFocused = true,
+  MiniMapNormal = true,
+  MiniStatuslineDevinfo = true,
+  MiniStatuslineFilename = true,
+  MiniTablineCurrent = true,
+  MiniTablineHidden = true,
+  MiniTablineTrunc = true,
+  MiniTablineVisible = true,
+  WhichKeyFloat = true,
+  BufferCurrent = true,
+  BufferCurrentIcon = true,
+  BufferInactive = true,
+  BufferInactiveIcon = true,
+  BufferVisible = true,
+  BufferVisibleIcon = true,
+}
+
 -- Color conversion constants
 H.tau = 2 * math.pi
 
@@ -1710,6 +1770,7 @@ H.setup_config = function(config)
   end
   H.check_type('plugins', config.plugins, 'table')
   H.check_type('autoadjust', config.autoadjust, 'boolean')
+  H.check_type('transparent', config.transparent, 'boolean')
 
   return config
 end
@@ -1718,7 +1779,7 @@ H.apply_config = function(config)
   MiniHues.config = config
 
   -- Apply palette
-  local opts = { autoadjust = config.autoadjust }
+  local opts = { autoadjust = config.autoadjust, transparent = config.transparent }
   MiniHues.apply_palette(MiniHues.make_palette(config), config.plugins, opts)
 end
 
@@ -1964,9 +2025,10 @@ H.clip_to_gamut = function(lch)
 end
 
 -- Auto adjusting -------------------------------------------------------------
-H.setup_autoadjust = function(palette)
+H.setup_autoadjust = function(palette, autoadjust, hi)
   local gr = vim.api.nvim_create_augroup('MiniHuesAdjust', {})
-  local hi = function(name, data) vim.api.nvim_set_hl(0, name, data) end
+  -- Clear previous callbacks even when auto adjusting is now disabled.
+  if not autoadjust then return end
   local adjust = function(ev)
     local adjust_all = ev.event == 'VimEnter'
     if adjust_all or ev.match == 'fillchars' then hi('MsgSeparator', H.attr_msgseparator(palette, true)) end

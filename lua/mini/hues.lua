@@ -14,6 +14,7 @@
 ---     - Accent color used for some selected UI elements (named preset or
 ---       "#rrggbb").
 ---     - Dimmed background for floating windows.
+---     - Transparent background.
 ---     - Plugin integration (can be selectively enabled for faster startup).
 ---
 --- - Random generator for base colors. See |MiniHues.gen_random_base_colors()|.
@@ -204,6 +205,16 @@ end
 ---   foreground in border), otherwise - same as |hl-CursorLine|. This design
 ---   makes |ins-completion-menu| stand out from regular floating windows.
 ---
+--- # Popup dimming ~
+---
+--- `config.dim_popup` defines whether floating windows should use a dimmed
+--- background.
+---
+--- # Transparent background ~
+---
+--- `config.transparent` defines whether background, float background, popup
+--- background, etc. should be transparent (`true`) or use palette colors (`false`).
+---
 --- # Examples ~
 --- *MiniHues-examples*
 ---
@@ -269,6 +280,9 @@ foreground = nil,
 
 	-- Whether to use dimmed background for floating windows
 	dim_popup = false,
+
+	-- Whether to set background to transparent
+	transparent = false,
 }
 --minidoc_afterlines_end
 
@@ -474,6 +488,8 @@ end
 ---     Default: value of `autoadjust` in |MiniHues.config|.
 ---   - <dim_popup> - whether to use dimmed background for floating windows.
 ---     Default: value of `dim_popup` in |MiniHues.config|.
+---   - <transparent> - whether to set background to transparent.
+---     Default: value of `transparent` in |MiniHues.config|.
 ---
 ---@usage >lua
 ---   local palette = require('mini.hues').make_palette({
@@ -489,7 +505,11 @@ MiniHues.apply_palette = function(palette, plugins, opts)
   if type(palette) ~= 'table' then H.error('`palette` should be table with palette colors.') end
   plugins = plugins or MiniHues.config.plugins
   if type(plugins) ~= 'table' then H.error('`plugins` should be table with plugin integrations data.') end
-  opts = vim.tbl_extend('force', { autoadjust = MiniHues.config.autoadjust, dim_popup = MiniHues.config.dim_popup }, opts or {})
+  opts = vim.tbl_extend('force', {
+    autoadjust = MiniHues.config.autoadjust,
+    dim_popup = MiniHues.config.dim_popup,
+    transparent = MiniHues.config.transparent,
+  }, opts or {})
 
   palette = H.normalize_palette(palette)
   H.palette = vim.deepcopy(palette)
@@ -504,7 +524,11 @@ MiniHues.apply_palette = function(palette, plugins, opts)
   vim.g.colors_name = nil
 
   local p, autoadjust = palette, opts.autoadjust
-  local popup_bg = opts.dim_popup and p.bg_edge or p.bg
+  local normal_bg, popup_bg = nil, nil
+  if not opts.transparent then
+    normal_bg = p.bg
+    popup_bg = opts.dim_popup and p.bg_edge or p.bg
+  end
   -- TokyoNight's semantic roles, using the original hues palette.
   local heading_colors = { p.pink, p.azure, p.teal, p.yellow, p.purple, p.green }
   local hi = function(name, data) vim.api.nvim_set_hl(0, name, data) end
@@ -515,7 +539,7 @@ MiniHues.apply_palette = function(palette, plugins, opts)
   end
 
   -- Special autoadjustable highlight groups
-  if autoadjust then H.setup_autoadjust(p) end
+  if autoadjust then H.setup_autoadjust(p, opts) end
 
   -- NOTE: recommendations for adding new highlight groups:
   -- - Put all related groups (like for new plugin) in single paragraph.
@@ -558,11 +582,11 @@ MiniHues.apply_palette = function(palette, plugins, opts)
   hi('MsgArea',        { link='Normal' })
   hi('MsgSeparator',   H.attr_msgseparator(p, autoadjust))
   hi('NonText',        { fg=p.bg_mid2, bg=nil })
-  hi('Normal',         { fg=p.fg,      bg=p.bg })
+  hi('Normal',         { fg=p.fg,      bg=normal_bg })
   hi('NormalFloat',    { fg=p.fg,      bg=popup_bg })
   hi('NormalNC',       { link='Normal' })
   hi('OkMsg',          { fg=p.green,   bg=nil })
-  hi('Pmenu',          H.attr_pmenu(p, autoadjust))
+  hi('Pmenu',          H.attr_pmenu(p, autoadjust, opts.transparent))
   hi('PmenuBorder',    { link='Pmenu' })
   hi('PmenuExtra',     { link='Pmenu' })
   hi('PmenuExtraSel',  { link='PmenuSel' })
@@ -1169,7 +1193,7 @@ MiniHues.apply_palette = function(palette, plugins, opts)
   -- Everything works correctly out of the box
 
   if has_integration('folke/which-key.nvim') then
-    hi('WhichKey',          { fg=p.cyan,  bg=p.bg })
+    hi('WhichKey',          { fg=p.cyan,  bg=normal_bg })
     hi('WhichKeyBorder',    { link='FloatBorder' })
     hi('WhichKeyDesc',      { fg=p.fg,    bg=nil })
     hi('WhichKeyFloat',     { link='NormalFloat' })
@@ -1870,6 +1894,7 @@ H.setup_config = function(config)
 	H.check_type("plugins", config.plugins, "table")
 	H.check_type("autoadjust", config.autoadjust, "boolean")
 	H.check_type("dim_popup", config.dim_popup, "boolean")
+	H.check_type("transparent", config.transparent, "boolean")
 
 	return config
 end
@@ -1878,7 +1903,11 @@ H.apply_config = function(config)
 	MiniHues.config = config
 
 	-- Apply palette
-	local opts = { autoadjust = config.autoadjust, dim_popup = config.dim_popup }
+	local opts = {
+		autoadjust = config.autoadjust,
+		dim_popup = config.dim_popup,
+		transparent = config.transparent,
+	}
 	MiniHues.apply_palette(MiniHues.make_palette(config), config.plugins, opts)
 end
 
@@ -2205,7 +2234,8 @@ H.clip_to_gamut = function(lch)
 end
 
 -- Auto adjusting -------------------------------------------------------------
-H.setup_autoadjust = function(palette)
+H.setup_autoadjust = function(palette, opts)
+	opts = opts or {}
 	local gr = vim.api.nvim_create_augroup("MiniHuesAdjust", {})
 	local hi = function(name, data)
 		vim.api.nvim_set_hl(0, name, data)
@@ -2216,7 +2246,7 @@ H.setup_autoadjust = function(palette)
 			hi("MsgSeparator", H.attr_msgseparator(palette, true))
 		end
 		if adjust_all or ev.match == "pumborder" then
-			hi("Pmenu", H.attr_pmenu(palette, true))
+			hi("Pmenu", H.attr_pmenu(palette, true, opts.transparent))
 		end
 	end
 
@@ -2234,9 +2264,10 @@ H.attr_msgseparator = function(p, autoadjust)
 	return vim.o.fillchars:find("msgsep:%S") ~= nil and { fg = p.accent } or { bg = p.bg_mid }
 end
 
-H.attr_pmenu = function(p, autoadjust)
+H.attr_pmenu = function(p, autoadjust, transparent)
 	local is_pumborder = vim.fn.exists("+pumborder") == 1 and not (vim.o.pumborder == "" or vim.o.pumborder == "none")
-	return (autoadjust and is_pumborder) and { link = "NormalFloat" } or { fg = p.fg, bg = p.bg_mid }
+	local bg = not transparent and p.bg_mid or nil
+	return (autoadjust and is_pumborder) and { link = "NormalFloat" } or { fg = p.fg, bg = bg }
 end
 
 -- Utilities ------------------------------------------------------------------

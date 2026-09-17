@@ -140,6 +140,7 @@ light palettes fall below 4.5:1, and custom palettes determine their own contras
     - Saturation level ('low', 'lowmedium', 'medium', 'mediumhigh', 'high').
     - Accent color used for some selected UI elements (named preset or `#rrggbb`).
     - Dimmed background for floating windows.
+    - Transparent background.
     - Plugin integration (can be selectively enabled for faster startup).
 
 - Random generator for base colors. Powers `randomhue` color scheme.

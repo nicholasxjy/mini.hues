@@ -99,6 +99,30 @@ for _, dim_popup in ipairs({ false, true }) do
     end
   end
 end
+
+for _, transparent in ipairs({ false, true }) do
+hues.apply_palette(p, nil, { transparent = transparent })
+if transparent then
+  assert(hl('Normal').bg == nil, 'Normal must be transparent when transparent=true')
+  for _, group in ipairs({ 'NormalFloat', 'FloatBorder', 'FloatTitle', 'DiagnosticFloatingError', 'BlinkCmpDoc',
+    'SnacksPickerPreview', 'SnacksPickerPreviewBorder', 'SnacksPickerTitle', 'FzfLuaPreviewNormal', 'WhichKeyFloat',
+    'WhichKey' }) do
+    assert(hl(group).bg == nil, group .. ' must be transparent when transparent=true')
+  end
+  if vim.fn.exists('+pumborder') == 1 then
+    for _, border in ipairs({ 'none', 'single' }) do
+      vim.o.pumborder = border
+      vim.api.nvim_exec_autocmds('VimEnter', {})
+      assert(hl('Pmenu').bg == nil, 'Pmenu must be transparent under pumborder=' .. border)
+    end
+  end
+else
+  assert(hl('Normal').bg == hex(p.bg), 'Normal must use palette bg when transparent=false')
+  assert(hl('NormalFloat').bg == hex(p.bg), 'NormalFloat must use palette bg when transparent=false')
+  assert(hl('FloatBorder').bg == hex(p.bg), 'FloatBorder must use palette bg when transparent=false')
+  assert(hl('WhichKey').bg == hex(p.bg), 'WhichKey must use palette bg when transparent=false')
+end
+end
 assert(vim.deep_equal(p, original), 'apply_palette must not mutate its input')
 assert(vim.deep_equal(hues.get_palette(), original), 'stored palette must retain original colors')
 
@@ -107,5 +131,12 @@ hues.apply_palette(p, { default = false, ['ibhagwan/fzf-lua'] = true }, { autoad
 assert(hl('FzfLuaDirPart').fg == hex(p.fg_mid), 'fzf directory text must work without Snacks')
 assert(hl('FzfLuaFzfMatch').fg == hex(p.accent), 'fzf matches must work without Snacks')
 assert(hl('Pmenu').bg == hex(p.bg_mid), 'autoadjust=false must keep the unbordered menu style')
+
+hues.setup({ background = '#11262d', foreground = '#c0c8cc', transparent = true })
+assert(hl('Normal').bg == nil, 'Normal must be transparent after setup({ transparent = true })')
+assert(hl('NormalFloat').bg == nil, 'NormalFloat must be transparent after setup({ transparent = true })')
+assert(hl('Pmenu').bg == nil, 'Pmenu must be transparent after setup({ transparent = true })')
+local ok = pcall(hues.setup, { background = '#11262d', foreground = '#c0c8cc', transparent = 'not_a_bool' })
+assert(not ok, 'setup must reject non-boolean transparent option')
 print(string.format('Passed %d palettes; minimum text contrast %.2f:1; original syntax colors %.2f:1',
   count, minimum.text, minimum.syntax))

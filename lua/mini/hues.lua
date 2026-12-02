@@ -12,6 +12,7 @@
 ---     - Number of hues used for non-base colors (from 0 to 8).
 ---     - Saturation level ("low", "lowmedium", "medium", "mediumhigh", "high").
 ---     - Accent color used for some selected UI elements.
+---     - Transparent backgrounds for editor and plugin windows.
 ---     - Plugin integration (can be selectively enabled for faster startup).
 ---
 --- - Random generator for base colors. See |MiniHues.gen_random_base_colors()|.
@@ -171,6 +172,18 @@ end
 ---@text See |MiniHues.make_palette()| for more information about how certain settings
 --- affect output color scheme.
 ---
+--- # Transparent backgrounds ~
+---
+--- Set `transparent = true` to show the terminal background in the editor,
+--- floating windows, completion menus, and the base of status and tab lines.
+--- Selections, search matches, and diff highlights retain their colors.
+--- Both base colors are still used to generate the palette.
+---
+--- For a bundled color scheme, set the option before loading it: >lua
+---
+---   require('mini.hues').config.transparent = true
+---   vim.cmd('colorscheme randomhue')
+--- <
 --- # Plugin integrations ~
 ---
 --- `config.plugins` defines for which supported plugins highlight groups will
@@ -198,7 +211,8 @@ end
 --- - |hl-MsgSeparator| is adjusted based on `msgsep` flag in |'fillchars'|.
 ---   If it is whitespace - highlight background, otherwise - foreground.
 ---
---- - |hl-Pmenu| is adjusted based on |'pumborder'| value (on Neovim>=0.12).
+--- - With opaque backgrounds, |hl-Pmenu| is adjusted based on |'pumborder'|
+---   (on Neovim>=0.12).
 ---   If it results in a border - same as floating window (but with no accent
 ---   foreground in border), otherwise - same as |hl-CursorLine|. This design
 ---   makes |ins-completion-menu| stand out from regular floating windows.
@@ -255,6 +269,9 @@ MiniHues.config = {
   -- Accent color. One of: 'bg', 'fg', 'red', 'orange', 'yellow', 'green',
   -- 'cyan', 'azure', 'blue', 'purple'
   accent = 'bg',
+
+  -- Use the terminal background for editor and plugin windows
+  transparent = false,
 
   -- Plugin integrations. Use `default = false` to disable all integrations.
   -- Also can be set per plugin (see |MiniHues.config|).
@@ -441,6 +458,8 @@ end
 ---@param opts table|nil Options. Possible fields:
 ---   - <autoadjust> - whether to auto adjust some highlight groups when needed.
 ---     Default: value of `autoadjust` in |MiniHues.config|.
+---   - <transparent> - whether to use transparent UI backgrounds.
+---     Default: value of `transparent` in |MiniHues.config|.
 ---
 ---@usage >lua
 ---   local palette = require('mini.hues').make_palette({
@@ -456,7 +475,9 @@ MiniHues.apply_palette = function(palette, plugins, opts)
   if type(palette) ~= 'table' then H.error('`palette` should be table with palette colors.') end
   plugins = plugins or MiniHues.config.plugins
   if type(plugins) ~= 'table' then H.error('`plugins` should be table with plugin integrations data.') end
-  opts = vim.tbl_extend('force', { autoadjust = MiniHues.config.autoadjust }, opts or {})
+  local defaults = { autoadjust = MiniHues.config.autoadjust, transparent = MiniHues.config.transparent }
+  opts = vim.tbl_extend('force', defaults, opts or {})
+  H.check_type('transparent', opts.transparent, 'boolean')
 
   H.palette = vim.deepcopy(palette)
 
@@ -470,6 +491,8 @@ MiniHues.apply_palette = function(palette, plugins, opts)
   vim.g.colors_name = nil
 
   local p, autoadjust = palette, opts.autoadjust
+  -- Omit backgrounds on UI surfaces while keeping colors for state highlights.
+  local ui = opts.transparent and {} or p
   local hi = function(name, data) vim.api.nvim_set_hl(0, name, data) end
   local has_integration = function(name)
     local entry = plugins[name]
@@ -478,7 +501,7 @@ MiniHues.apply_palette = function(palette, plugins, opts)
   end
 
   -- Special autoadjustable highlight groups
-  if autoadjust then H.setup_autoadjust(p) end
+  H.setup_autoadjust(H.palette, opts)
 
   -- NOTE: recommendations for adding new highlight groups:
   -- - Put all related groups (like for new plugin) in single paragraph.
@@ -508,8 +531,8 @@ MiniHues.apply_palette = function(palette, plugins, opts)
   hi('Directory',      { fg=p.azure,   bg=nil })
   hi('EndOfBuffer',    { fg=p.bg_mid2, bg=nil })
   hi('ErrorMsg',       { fg=p.red,     bg=nil })
-  hi('FloatBorder',    { fg=p.accent,  bg=p.bg_edge })
-  hi('FloatTitle',     { fg=p.accent,  bg=p.bg_edge, bold=true })
+  hi('FloatBorder',    { fg=p.accent,  bg=ui.bg_edge })
+  hi('FloatTitle',     { fg=p.accent,  bg=ui.bg_edge, bold=true })
   hi('FoldColumn',     { fg=p.bg_mid2, bg=nil })
   hi('Folded',         { fg=p.fg_mid2, bg=p.bg_edge })
   hi('IncSearch',      { fg=p.bg,      bg=p.yellow })
@@ -525,11 +548,11 @@ MiniHues.apply_palette = function(palette, plugins, opts)
   hi('MsgArea',        { link='Normal' })
   hi('MsgSeparator',   H.attr_msgseparator(p, autoadjust))
   hi('NonText',        { fg=p.bg_mid2, bg=nil })
-  hi('Normal',         { fg=p.fg,      bg=p.bg })
-  hi('NormalFloat',    { fg=p.fg,      bg=p.bg_edge })
+  hi('Normal',         { fg=p.fg,      bg=ui.bg })
+  hi('NormalFloat',    { fg=p.fg,      bg=ui.bg_edge })
   hi('NormalNC',       { link='Normal' })
   hi('OkMsg',          { fg=p.green,   bg=nil })
-  hi('Pmenu',          H.attr_pmenu(p, autoadjust))
+  hi('Pmenu',          H.attr_pmenu(p, opts))
   hi('PmenuBorder',    { link='Pmenu' })
   hi('PmenuExtra',     { link='Pmenu' })
   hi('PmenuExtraSel',  { link='PmenuSel' })
@@ -549,13 +572,13 @@ MiniHues.apply_palette = function(palette, plugins, opts)
   hi('SpellCap',       { fg=nil,       bg=nil,       sp=p.cyan,   undercurl=true })
   hi('SpellLocal',     { fg=nil,       bg=nil,       sp=p.yellow, undercurl=true })
   hi('SpellRare',      { fg=nil,       bg=nil,       sp=p.blue,   undercurl=true })
-  hi('StatusLine',     { fg=p.fg_mid,  bg=p.accent_bg })
-  hi('StatusLineNC',   { fg=p.fg_mid,  bg=p.bg_edge })
+  hi('StatusLine',     { fg=p.fg_mid,  bg=ui.accent_bg })
+  hi('StatusLineNC',   { fg=p.fg_mid,  bg=ui.bg_edge })
   hi('StderrMsg',      { link='ErrorMsg' })
   hi('StdoutMsg',      { link='MsgArea' })
   hi('Substitute',     { fg=p.bg,      bg=p.blue })
   hi('TabLine',        { link='TablineFill' })
-  hi('TabLineFill',    { fg=p.fg_mid,  bg=p.bg_edge })
+  hi('TabLineFill',    { fg=p.fg_mid,  bg=ui.bg_edge })
   hi('TabLineSel',     { fg=p.accent,  bg=p.bg_edge })
   hi('TermCursor',     { fg=nil,       bg=nil,       reverse=true })
   hi('TermCursorNC',   { fg=nil,       bg=nil,       reverse=true })
@@ -587,7 +610,7 @@ MiniHues.apply_palette = function(palette, plugins, opts)
   hi('Float',          { link='Constant' })
   hi('Function',       { fg=p.azure,   bg=nil })
   hi('Identifier',     { fg=p.yellow,  bg=nil })
-  hi('Ignore',         { fg='bg',      bg=nil })
+  hi('Ignore',         { fg=p.bg,      bg=nil })
   hi('Include',        { link='PreProc' })
   hi('Italic',         { fg=nil,       bg=nil,         italic=true })
   hi('Keyword',        { link='Statement' })
@@ -666,11 +689,11 @@ MiniHues.apply_palette = function(palette, plugins, opts)
   hi('DiagnosticUnderlineOk',    { fg=nil, bg=nil, sp=p.green,  underline=true })
   hi('DiagnosticUnderlineWarn',  { fg=nil, bg=nil, sp=p.yellow, underline=true })
 
-  hi('DiagnosticFloatingError', { fg=p.red,    bg=p.bg_edge })
-  hi('DiagnosticFloatingHint',  { fg=p.cyan,   bg=p.bg_edge })
-  hi('DiagnosticFloatingInfo',  { fg=p.blue,   bg=p.bg_edge })
-  hi('DiagnosticFloatingOk',    { fg=p.green,  bg=p.bg_edge })
-  hi('DiagnosticFloatingWarn',  { fg=p.yellow, bg=p.bg_edge })
+  hi('DiagnosticFloatingError', { fg=p.red,    bg=ui.bg_edge })
+  hi('DiagnosticFloatingHint',  { fg=p.cyan,   bg=ui.bg_edge })
+  hi('DiagnosticFloatingInfo',  { fg=p.blue,   bg=ui.bg_edge })
+  hi('DiagnosticFloatingOk',    { fg=p.green,  bg=ui.bg_edge })
+  hi('DiagnosticFloatingWarn',  { fg=p.yellow, bg=ui.bg_edge })
 
   hi('DiagnosticVirtualTextError', { link='DiagnosticError' })
   hi('DiagnosticVirtualTextWarn',  { link='DiagnosticWarn' })
@@ -910,7 +933,7 @@ MiniHues.apply_palette = function(palette, plugins, opts)
     hi('MiniFilesFile',           { fg=p.fg, bg=nil })
     hi('MiniFilesNormal',         { link='NormalFloat' })
     hi('MiniFilesTitle',          { link='FloatTitle'  })
-    hi('MiniFilesTitleFocused',   { fg=p.fg, bg=p.bg_edge, bold=true })
+    hi('MiniFilesTitleFocused',   { fg=p.fg, bg=ui.bg_edge, bold=true })
 
     hi('MiniHipatternsFixme', { fg=p.bg, bg=p.red,    bold=true })
     hi('MiniHipatternsHack',  { fg=p.bg, bg=p.yellow, bold=true })
@@ -946,7 +969,7 @@ MiniHues.apply_palette = function(palette, plugins, opts)
     hi('MiniJump2dSpotAhead',  { fg=p.fg_edge,  bg=p.bg_edge2, nocombine=true })
     hi('MiniJump2dSpotUnique', { link='MiniJump2dSpot' })
 
-    hi('MiniMapNormal',      { fg=p.fg_mid2, bg=p.bg_edge })
+    hi('MiniMapNormal',      { fg=p.fg_mid2, bg=ui.bg_edge })
     hi('MiniMapSymbolCount', { fg=p.fg_mid2, bg=nil })
     hi('MiniMapSymbolLine',  { fg=p.accent,  bg=nil })
     hi('MiniMapSymbolView',  { fg=p.accent,  bg=nil })
@@ -996,9 +1019,9 @@ MiniHues.apply_palette = function(palette, plugins, opts)
     hi('MiniStatuscolumnSep',       { link='LineNr' })
     hi('MiniStatuscolumnSepCursor', { link='CursorLineNr' })
 
-    hi('MiniStatuslineDevinfo',     { fg=p.fg_mid, bg=p.bg_mid })
+    hi('MiniStatuslineDevinfo',     { fg=p.fg_mid, bg=ui.bg_mid })
     hi('MiniStatuslineFileinfo',    { link='MiniStatuslineDevinfo' })
-    hi('MiniStatuslineFilename',    { fg=p.fg_mid, bg=p.accent_bg })
+    hi('MiniStatuslineFilename',    { fg=p.fg_mid, bg=ui.accent_bg })
     hi('MiniStatuslineInactive',    { link='StatusLineNC' })
     hi('MiniStatuslineModeCommand', { fg=p.bg,     bg=p.yellow, bold=true })
     hi('MiniStatuslineModeInsert',  { fg=p.bg,     bg=p.azure,  bold=true })
@@ -1011,13 +1034,13 @@ MiniHues.apply_palette = function(palette, plugins, opts)
 
     hi('MiniTablineCurrent',         { fg=p.accent,  bg=p.bg,      bold=true })
     hi('MiniTablineFill',            { link='MiniTablineHidden' })
-    hi('MiniTablineHidden',          { fg=p.fg_mid,  bg=p.bg_edge })
+    hi('MiniTablineHidden',          { fg=p.fg_mid,  bg=ui.bg_edge })
     hi('MiniTablineModifiedCurrent', { fg=p.bg,      bg=p.accent,  bold=true })
     hi('MiniTablineModifiedHidden',  { fg=p.bg_edge, bg=p.fg_mid })
     hi('MiniTablineModifiedVisible', { fg=p.bg_edge, bg=p.fg_mid,  bold=true })
     hi('MiniTablineTabpagesection',  { fg=p.bg,      bg=p.green,   bold=true })
-    hi('MiniTablineTrunc',           { fg=p.accent,  bg=p.bg_edge, bold=true })
-    hi('MiniTablineVisible',         { fg=p.fg_mid,  bg=p.bg_edge, bold=true })
+    hi('MiniTablineTrunc',           { fg=p.accent,  bg=ui.bg_edge, bold=true })
+    hi('MiniTablineVisible',         { fg=p.fg_mid,  bg=ui.bg_edge, bold=true })
 
     hi('MiniTestEmphasis', { fg=nil,     bg=nil, bold=true })
     hi('MiniTestFail',     { fg=p.red,   bg=nil, bold=true })
@@ -1103,7 +1126,7 @@ MiniHues.apply_palette = function(palette, plugins, opts)
     hi('WhichKey',          { fg=p.cyan,  bg=nil })
     hi('WhichKeyBorder',    { link='FloatBorder' })
     hi('WhichKeyDesc',      { fg=p.fg,    bg=nil })
-    hi('WhichKeyFloat',     { fg=p.fg,    bg=p.bg_edge })
+    hi('WhichKeyFloat',     { fg=p.fg,    bg=ui.bg_edge })
     hi('WhichKeyGroup',     { fg=p.red,   bg=nil })
     hi('WhichKeySeparator', { fg=p.green, bg=nil })
     hi('WhichKeyValue',     { link='Comment' })
@@ -1335,12 +1358,12 @@ MiniHues.apply_palette = function(palette, plugins, opts)
     hi('NeoTreeGitModified',          { fg=p.yellow,  bg=nil })
     hi('NeoTreeGitUnstaged',          { fg=p.purple,  bg=nil })
     hi('NeoTreeGitUntracked',         { fg=p.cyan,    bg=nil })
-    hi('NeoTreeMessage',              { fg=p.fg,      bg=p.bg_mid })
+    hi('NeoTreeMessage',              { fg=p.fg,      bg=ui.bg_mid })
     hi('NeoTreeModified',             { fg=p.fg_edge, bg=nil })
     hi('NeoTreeRootName',             { fg=p.accent,  bg=nil, bold=true })
     hi('NeoTreeTabInactive',          { fg=p.fg_mid2, bg=nil })
     hi('NeoTreeTabSeparatorActive',   { fg=p.fg_mid2, bg=p.bg_mid2 })
-    hi('NeoTreeTabSeparatorInactive', { fg=p.bg_mid,  bg=p.bg_mid })
+    hi('NeoTreeTabSeparatorInactive', { fg=p.bg_mid,  bg=ui.bg_mid })
   end
 
   if has_integration('nvim-telescope/telescope.nvim') then
@@ -1477,8 +1500,8 @@ MiniHues.apply_palette = function(palette, plugins, opts)
     hi('BufferCurrentSign',    { link='BufferCurrent' })
     hi('BufferCurrentTarget',  { fg=p.accent, bg=p.bg_mid2, bold=true })
 
-    hi('BufferInactive',       { fg=p.fg,     bg=p.bg_edge })
-    hi('BufferInactiveIcon',   { fg=nil,      bg=p.bg_edge })
+    hi('BufferInactive',       { fg=p.fg,     bg=ui.bg_edge })
+    hi('BufferInactiveIcon',   { fg=nil,      bg=ui.bg_edge })
     hi('BufferInactiveIndex',  { link='BufferInactiveIcon' })
     hi('BufferInactiveMod',    { fg=p.fg,     bg=p.bg_mid })
     hi('BufferInactiveSign',   { link='BufferInactive' })
@@ -1488,8 +1511,8 @@ MiniHues.apply_palette = function(palette, plugins, opts)
     hi('BufferTabpages',       { fg=p.bg,     bg=p.green,   bold=true })
     hi('BufferTabpageFill',    { link='Normal' })
 
-    hi('BufferVisible',        { fg=p.fg,     bg=p.bg,      bold=true })
-    hi('BufferVisibleIcon',    { fg=nil,      bg=p.bg })
+    hi('BufferVisible',        { fg=p.fg,     bg=ui.bg,      bold=true })
+    hi('BufferVisibleIcon',    { fg=nil,      bg=ui.bg })
     hi('BufferVisibleIndex',   { link='BufferVisibleIcon' })
     hi('BufferVisibleMod',     { fg=p.fg,     bg=p.bg_mid,  bold=true })
     hi('BufferVisibleSign',    { link='BufferVisible' })
@@ -1712,6 +1735,7 @@ H.setup_config = function(config)
   if not vim.tbl_contains(H.accent_values, config.accent) then
     H.error('`accent` should be one of ' .. table.concat(vim.tbl_map(vim.inspect, H.accent_values), ', '))
   end
+  H.check_type('transparent', config.transparent, 'boolean')
   H.check_type('plugins', config.plugins, 'table')
   H.check_type('autoadjust', config.autoadjust, 'boolean')
 
@@ -1722,8 +1746,7 @@ H.apply_config = function(config)
   MiniHues.config = config
 
   -- Apply palette
-  local opts = { autoadjust = config.autoadjust }
-  MiniHues.apply_palette(MiniHues.make_palette(config), config.plugins, opts)
+  MiniHues.apply_palette(MiniHues.make_palette(config))
 end
 
 -- Palette --------------------------------------------------------------------
@@ -1968,13 +1991,16 @@ H.clip_to_gamut = function(lch)
 end
 
 -- Auto adjusting -------------------------------------------------------------
-H.setup_autoadjust = function(palette)
+H.setup_autoadjust = function(palette, opts)
   local gr = vim.api.nvim_create_augroup('MiniHuesAdjust', {})
+  if not opts.autoadjust then return end
   local hi = function(name, data) vim.api.nvim_set_hl(0, name, data) end
   local adjust = vim.schedule_wrap(function(ev)
+    -- A new palette can be applied before this scheduled callback runs.
+    if H.palette ~= palette then return end
     local adjust_all = ev.event == 'VimEnter'
     if adjust_all or ev.match == 'fillchars' then hi('MsgSeparator', H.attr_msgseparator(palette, true)) end
-    if adjust_all or ev.match == 'pumborder' then hi('Pmenu', H.attr_pmenu(palette, true)) end
+    if adjust_all or ev.match == 'pumborder' then hi('Pmenu', H.attr_pmenu(palette, opts)) end
   end)
 
   -- Use single autocommand without pattern for performance (skips Neovim doing
@@ -1989,9 +2015,10 @@ H.attr_msgseparator = function(p, autoadjust)
   return vim.go.fillchars:find('msgsep:%S') ~= nil and { fg = p.accent } or { bg = p.bg_mid }
 end
 
-H.attr_pmenu = function(p, autoadjust)
+H.attr_pmenu = function(p, opts)
+  if opts.transparent then return { link = 'NormalFloat' } end
   local is_pumborder = vim.fn.exists('+pumborder') == 1 and not (vim.go.pumborder == '' or vim.go.pumborder == 'none')
-  return (autoadjust and is_pumborder) and { link = 'NormalFloat' } or { fg = p.fg, bg = p.bg_mid }
+  return (opts.autoadjust and is_pumborder) and { link = 'NormalFloat' } or { fg = p.fg, bg = p.bg_mid }
 end
 
 -- Utilities ------------------------------------------------------------------

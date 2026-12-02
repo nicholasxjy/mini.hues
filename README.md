@@ -56,6 +56,13 @@ https://user-images.githubusercontent.com/24854248/236634787-ab0c33df-f697-4d96-
 
 #### `randomhue`
 
+To use the terminal background with `randomhue` or another bundled scheme, set `transparent` before loading the scheme:
+
+```lua
+require('mini.hues').config.transparent = true
+vim.cmd('colorscheme randomhue')
+```
+
 `randomhue` uses **randomly generated** background and foreground of same hue (color will change on every `:colorscheme randomhue` call):
 
 <a href="https://github.com/nvim-mini/assets/blob/main/demo/demo-randomhue_dark-purple.png?raw=true"> <img alt="Dark purple" src="https://github.com/nvim-mini/assets/blob/main/demo/demo-randomhue_dark-purple.png?raw=true" style="width: 45%"/> </a>
@@ -83,6 +90,9 @@ require('mini.hues').setup({ background = '#002734', foreground = '#c0c8cc' }) -
 require('mini.hues').setup({ background = '#19213a', foreground = '#c4c6cd' }) -- blue
 require('mini.hues').setup({ background = '#2b1a33', foreground = '#c9c5cb' }) -- purple
 
+-- Use the terminal background for editor and plugin windows
+require('mini.hues').setup({ background = '#002734', foreground = '#c0c8cc', transparent = true })
+
 -- Different number of non-base hues
 require('mini.hues').setup({ background = '#002734', foreground = '#c0c8cc', n_hues = 6 })
 require('mini.hues').setup({ background = '#002734', foreground = '#c0c8cc', n_hues = 4 })
@@ -109,6 +119,7 @@ require('mini.hues').setup({ background = '#002734', foreground = '#c0c8cc', acc
     - Number of hues used for non-base colors (from 0 to 8).
     - Saturation level ('low', 'lowmedium', 'medium', 'mediumhigh', 'high').
     - Accent color used for some selected UI elements.
+    - Transparent backgrounds for editor and plugin windows.
     - Plugin integration (can be selectively enabled for faster startup).
 
 - Random generator for base colors. Powers `randomhue` color scheme.

@@ -11,6 +11,7 @@ hues.setup({
   n_hues = 8,
   saturation = vim.o.background == 'dark' and 'medium' or 'high',
   accent = 'bg',
+  transparent = hues.config.transparent,
 })
 
 vim.g.colors_name = 'randomhue'
